@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Sismos · maqueta de la aplicación</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #09090b; color: #f5f5f7; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { display: flex; align-items: center; justify-content: center; gap: 56px; overflow: hidden; }
+    aside { max-width: 320px; }
+    aside h1 { font-size: 28px; line-height: 1.15; margin: 6px 0 14px; }
+    aside p { color: #a1a1a8; margin-bottom: 14px; }
+    aside .sello { color: #ff9f0a; font-weight: 600; font-size: 13px; }
+    aside .chico { font-size: 13px; }
+    aside nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    aside nav button { font: inherit; font-size: 13px; color: inherit; background: #1c1c1f; border: 1px solid #333; border-radius: 10px; padding: 7px 11px; cursor: pointer; }
+    aside nav button:hover { border-color: #ff9f0a; }
+
+    /* El teléfono conserva la proporción de la pantalla del iPhone (402 × 874 puntos). */
+    #telefono { --alto: min(874px, calc(100vh - 36px)); position: relative; flex: none; height: var(--alto); width: calc(var(--alto) * 402 / 874);
+      border-radius: calc(var(--alto) * 0.07); overflow: hidden; background: #000; box-shadow: 0 0 0 9px #1d1d20, 0 0 0 10px #45454a, 0 30px 80px rgba(0,0,0,.6); }
+    .capa { position: absolute; inset: 0; background: #09090b; }
+    .rollo { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; }
+    .rollo::-webkit-scrollbar { display: none; }
+    .lienzo { position: relative; width: 100%; }
+    .lienzo img, .cabecera img, .isla img { display: block; width: 100%; user-select: none; -webkit-user-drag: none; }
+    .cabecera { position: absolute; top: 0; left: 0; right: 0; opacity: 0; pointer-events: none; transition: opacity .18s; }
+    .cabecera.visible { opacity: 1; pointer-events: auto; }
+    .isla { position: absolute; filter: drop-shadow(0 10px 18px rgba(0,0,0,.45)); }
+    .zona { position: absolute; border: 0; background: transparent; cursor: pointer; border-radius: 12px; -webkit-tap-highlight-color: transparent; }
+    .zona:focus-visible { outline: 2px solid #ff9f0a; }
+    .zona:active { background: rgba(255,255,255,.12); }
+    .pista .zona { background: rgba(10,132,255,.22); box-shadow: 0 0 0 1px rgba(10,132,255,.7) inset; }
+    .entra-hoja { animation: subir .28s cubic-bezier(.2,.8,.2,1); }
+    .entra { animation: aparecer .18s ease-out; }
+    @keyframes subir { from { transform: translateY(100%); } }
+    @keyframes aparecer { from { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .entra-hoja, .entra { animation: none; } }
+
+    @media (max-width: 760px), (max-height: 560px) {
+      body { display: block; background: #000; }
+      aside { display: none; }
+      #telefono { --alto: min(100vh, calc(100vw * 874 / 402)); --alto: min(100dvh, calc(100vw * 874 / 402)); margin: 0 auto; box-shadow: none; border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <p class="sello">Maqueta de demostración</p>
+    <h1>Sismos<br>Observatorio sísmico de Chile</h1>
+    <p>Pantallas reales de la aplicación para iPhone. Haz clic para navegar y desliza para ver más. Los datos son los del día en que se capturaron.</p>
+    <nav aria-label="Ir a una sección">
+      <button data-ir="bienvenida">Desde el comienzo</button>
+      <button data-ir="inicio">Inicio</button>
+      <button data-ir="mapa">Mapa</button>
+      <button data-ir="historial">Historial</button>
+      <button data-ir="protocolos">Protocolos</button>
+    </nav>
+    <p class="chico">Si haces clic en un lugar sin acción, se marcan en azul las zonas que sí responden.</p>
+    <p class="chico">Universidad Andrés Bello · Tesistas: Diego Jorquera Luna y José Herrera · Profesor guía: Billy Peralta<br>No es un sistema oficial de alerta.</p>
+  </aside>
+
+  <main id="telefono" aria-live="polite"></main>
+
+  <script src="pantallas.js"></script>
+  <script>
+    "use strict";
+    const P = window.PANTALLAS, telefono = document.getElementById("telefono");
+    const RAIZ = ["bienvenida", "login", "inicio", "mapa", "historial", "protocolos"];
+    let pila = [];
+    const posiciones = {};   // cada pestaña recuerda dónde quedó, como en la app
+
+    const pct = (v, total) => (100 * v) / total + "%";
+
+    function boton(z, ancho, alto) {
+      const b = document.createElement("button");
+      b.className = "zona";
+      b.setAttribute("aria-label", z.nombre);
+      Object.assign(b.style, { left: pct(z.x, ancho), top: pct(z.y, alto), width: pct(z.w, ancho), height: pct(z.h, alto) });
+      b.onclick = (ev) => { ev.stopPropagation(); ir(z.ir); };
+      return b;
+    }
+
+    function construir(clave) {
+      const p = P[clave];
+      const capa = document.createElement("section");
+      capa.className = "capa";
+      capa.dataset.clave = clave;
+      const rollo = document.createElement("div");
+      rollo.className = "rollo";
+      const lienzo = document.createElement("div");
+      lienzo.className = "lienzo";
+      const img = new Image();
+      img.src = p.img;
+      img.alt = p.titulo;
+      img.width = 804;
+      img.height = p.alto * 2;
+      img.style.height = "auto";
+      lienzo.append(img, ...p.zonas.map((z) => boton(z, 402, p.alto)));
+      rollo.append(lienzo);
+      capa.append(rollo);
+
+      if (p.cabecera) {
+        const c = document.createElement("div");
+        c.className = "cabecera" + (p.cabecera.siempre ? " visible" : "");
+        const ci = new Image();
+        ci.src = p.cabecera.img;
+        ci.alt = "";
+        c.append(ci, ...p.cabecera.zonas.map((z) => boton(z, 402, p.cabecera.alto)));
+        capa.append(c);
+        rollo.addEventListener("scroll", () => c.classList.toggle("visible", p.cabecera.siempre || rollo.scrollTop > telefono.clientHeight * 0.05));
+      }
+      if (p.isla) {
+        const i = document.createElement("nav");
+        i.className = "isla";
+        Object.assign(i.style, { left: pct(p.isla.x, 402), top: pct(p.isla.y, 874), width: pct(p.isla.w, 402), height: pct(p.isla.h, 874) });
+        const ii = new Image();
+        ii.src = p.isla.img;
+        ii.alt = "";
+        i.append(ii, ...p.isla.zonas.map((z) => boton(z, p.isla.w, p.isla.h)));
+        capa.append(i);
+      }
+      capa.addEventListener("click", () => {
+        capa.classList.add("pista");
+        setTimeout(() => capa.classList.remove("pista"), 650);
+      });
+      return capa;
+    }
+
+    function pintar(animacion) {
+      const clave = pila[pila.length - 1];
+      const anterior = telefono.querySelector(".capa");
+      if (anterior) posiciones[anterior.dataset.clave] = anterior.querySelector(".rollo").scrollTop;
+      const capa = construir(clave);
+      if (animacion) capa.classList.add(animacion);
+      telefono.replaceChildren(capa);
+      capa.querySelector(".rollo").scrollTop = posiciones[clave] || 0;
+      history.replaceState(null, "", "#" + clave);
+    }
+
+    function ir(destino) {
+      if (destino === "atras") {
+        delete posiciones[pila[pila.length - 1]];
+        if (pila.length > 1) pila.pop();
+        // Al salir de una guía se vuelve a la pantalla desde la que se abrió, no al paso anterior.
+        while (pila.length > 1 && P[pila[pila.length - 1]].tipo !== "pagina") pila.pop();
+        return pintar("entra");
+      }
+      if (!P[destino]) return;
+      if (RAIZ.includes(destino)) {
+        if (pila[pila.length - 1] === destino) delete posiciones[destino];
+        pila = [destino];
+        return pintar("entra");
+      }
+      pila.push(destino);
+      pintar(P[destino].tipo === "hoja" ? "entra-hoja" : "entra");
+    }
+
+    const COMIENZO = P.bienvenida ? "bienvenida" : "login";
+    document.querySelectorAll("aside [data-ir]").forEach((b) => (b.onclick = () => ir(P[b.dataset.ir] ? b.dataset.ir : COMIENZO)));
+    const inicial = location.hash.slice(1);
+    pila = [P[inicial] ? inicial : COMIENZO];
+    pintar();
+    // Se precargan las pantallas para que la navegación sea inmediata.
+    window.addEventListener("load", () => Object.values(P).forEach((p) => { new Image().src = p.img; }));
+  </script>
+</body>
+</html>
